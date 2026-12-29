@@ -61,16 +61,17 @@
   // ---------- dieu huong ----------
   A.NAV = [
     { id: 'dash', label: '📊 Tổng quan' }, { id: 'customers', label: '👥 Khách hàng' }, { id: 'tasks', label: '✅ Việc cần làm', badge: 'tasks' },
-    { id: 'alerts', label: '⚠️ Cảnh báo care', badge: 'alerts' }, { id: 'staff', label: '🧑‍💼 Nhân sự & KPI' }, { id: 'admin', label: '⚙️ Quản trị', admin: true }
+    { id: 'alerts', label: '⚠️ Cảnh báo care', badge: 'alerts' }, { id: 'staff', label: '🧑‍💼 Nhân sự & KPI', badge: 'requests' }, { id: 'admin', label: '⚙️ Quản trị', admin: true }
   ];
   A.badges = function () {
     let tasks = 0, alerts = 0;
+    const requests = A.isAdmin() ? (S.requests || []).filter((r) => r.status !== 'denied').length : 0;
     for (const r of S.rows) {
       const mine = A.isAdmin() ? !!r.c.owner : r.c.owner === S.me.key;
       if (mine && r.al.items.some((i) => i.code === 'followup')) tasks++;
       if (r.al.transfer || (!r.c.owner && r.c.grade !== 'D' && r.al.items.length && A.isAdmin())) alerts++;
     }
-    return { tasks, alerts };
+    return { tasks, alerts, requests };
   };
   A.renderNav = function () {
     const b = A.badges();
@@ -122,6 +123,13 @@
     A.render();
     if (A.drawerOpen && A.drawerOpen() && A.refreshDrawer) A.refreshDrawer();
   };
+  // Yeu cau cap quyen (chi admin nhan): cap nhat so luong tren menu + bao khi co yeu cau moi
+  A.onRequests = function (list) {
+    const pend = (l) => l.filter((r) => r.status !== 'denied'), before = S.requestsSeen ? new Set(pend(S.requests || []).map((r) => r.email)) : null;
+    S.requests = list; S.requestsSeen = true;
+    if (before) { const nu = pend(list).filter((r) => !before.has(r.email)); if (nu.length) A.toast('Có yêu cầu cấp quyền mới: ' + nu.map((r) => r.name || r.email).join(', ')); }
+    if (S.shown) { A.renderNav(); if (S.view === 'staff') A.render(); }
+  };
   A.start = function (store, me) {
     S.store = store; S.me = me;
     $('#who-name').textContent = me.name; const rb = $('#who-role'); rb.textContent = { admin: 'Admin', sale: 'Sale', viewer: 'Chỉ xem' }[me.role] || me.role;
@@ -129,7 +137,8 @@
     const since = u.addDays(S.today, -120);
     store.subscribe({
       customers: (m) => { S.customers = m; A.onData(1); }, staff: (a) => { S.staff = a; A.onData(2); },
-      settings: (s) => { S.rawSettings = s; A.onData(4); }, interactions: (a) => { S.inter = a; A.onData(8); }
+      settings: (s) => { S.rawSettings = s; A.onData(4); }, interactions: (a) => { S.inter = a; A.onData(8); },
+      requests: A.isAdmin() ? A.onRequests : undefined
     }, (err) => { console.error(err); A.toast('Lỗi tải dữ liệu: ' + (err.code || err.message), true); }, since);
   };
   window.addEventListener('hashchange', () => { const v = (location.hash.match(/^#\/(\w+)/) || [])[1]; if (v && A.views[v] && v !== S.view && S.shown) { S.view = v; A.render(); } });

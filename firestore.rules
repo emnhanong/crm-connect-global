@@ -11,7 +11,7 @@ service cloud.firestore {
     function hasAcl() { return signedIn() && exists(/databases/$(database)/documents/acl/$(me())); }
     function acl() { return get(/databases/$(database)/documents/acl/$(me())).data; }
 
-    // Admin goc: thay ADMIN_EMAIL bang email Google cua admin (chu thuong). Admin khac duoc them qua acl (role = admin).
+    // Admin goc (email Google, chu thuong). Admin khac duoc them qua acl (role = admin).
     function isAdmin() { return signedIn() && (me() == 'ADMIN_EMAIL' || (hasAcl() && acl().role == 'admin')); }
     function isSale() { return hasAcl() && acl().role == 'sale'; }
     function isMember() { return isAdmin() || hasAcl(); }
@@ -70,6 +70,21 @@ service cloud.firestore {
     match /settings/{doc} {
       allow read: if isMember();
       allow write: if isAdmin();
+    }
+
+    // ---------- yeu cau cap quyen: nguoi CHUA co quyen tu gui, admin duyet ----------
+    // accessRequests/{email}: { email, name, message, status: 'pending' | 'denied', requestedAt }.
+    // Nguoi dung chi tao DUOC yeu cau cua chinh minh (1 lan, status = pending). Duyet = admin cap acl + xoa yeu cau; tu choi = admin doi status.
+    match /accessRequests/{email} {
+      allow read: if signedIn() && (me() == email || isAdmin());
+      allow create: if signedIn() && me() == email && !isMember()
+        && request.resource.data.keys().hasOnly(['email', 'name', 'message', 'status', 'requestedAt'])
+        && request.resource.data.email == me()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.requestedAt == request.time
+        && request.resource.data.name is string && request.resource.data.name.size() < 200
+        && (!('message' in request.resource.data) || (request.resource.data.message is string && request.resource.data.message.size() < 500));
+      allow update, delete: if isAdmin();
     }
 
     // Moi duong dan khac: tu choi (mac dinh).

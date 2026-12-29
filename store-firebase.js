@@ -8,6 +8,7 @@
   const norm = (s) => String(s || '').trim().toLowerCase();
   const clean = (o) => JSON.parse(JSON.stringify(o));
   const ms = (t) => (t && t.toMillis ? t.toMillis() : null);
+  const reqOf = (d) => { const x = d.data(); return { email: d.id, name: x.name || d.id, message: x.message || '', status: x.status || 'pending', requestedAt: ms(x.requestedAt), decidedBy: x.decidedBy || '', decidedAt: ms(x.decidedAt) }; };
 
   CRM.firebaseStore = {
     async init(cfg) {
@@ -43,8 +44,21 @@
       un.push(fb.onSnapshot(fb.collection(db, 'staff'), (s) => { const a = []; s.forEach((d) => a.push(Object.assign({ key: d.id }, d.data()))); h.staff(a.sort((x, y) => (x.name || '').localeCompare(y.name || ''))); }, err));
       un.push(fb.onSnapshot(fb.doc(db, 'settings', 'config'), (s) => h.settings(s.exists() ? s.data() : {}), err));
       un.push(fb.onSnapshot(fb.query(fb.collection(db, 'interactions'), fb.where('at', '>=', sinceISO)), (s) => { const a = []; s.forEach((d) => a.push(Object.assign({ id: d.id }, d.data(), { createdAt: undefined }))); h.interactions(a); }, err));
+      // chi admin moi doc duoc toan bo yeu cau cap quyen
+      if (h.requests) un.push(fb.onSnapshot(fb.collection(db, 'accessRequests'), (s) => { const a = []; s.forEach((d) => a.push(reqOf(d))); h.requests(a.sort((x, y) => (x.requestedAt || 0) - (y.requestedAt || 0))); }, err));
       return () => un.forEach((f) => f());
     },
+
+    // ---- yeu cau cap quyen (nguoi chua co quyen) ----
+    async myAccessRequest() { const s = await fb.getDoc(fb.doc(db, 'accessRequests', user.email)); return s.exists() ? reqOf(s) : null; },
+    watchMyRequest(cb, errCb) { return fb.onSnapshot(fb.doc(db, 'accessRequests', user.email), (s) => cb(s.exists() ? reqOf(s) : null), (e) => errCb && errCb(e)); },
+    async requestAccess(message) {
+      const d = { email: user.email, name: user.name, status: 'pending', requestedAt: fb.serverTimestamp() };
+      if (message) d.message = String(message).slice(0, 480);
+      await fb.setDoc(fb.doc(db, 'accessRequests', user.email), d);
+    },
+    async denyRequest(email) { await fb.updateDoc(fb.doc(db, 'accessRequests', norm(email)), { status: 'denied', decidedBy: user.email, decidedAt: fb.serverTimestamp() }); },
+    async deleteRequest(email) { await fb.deleteDoc(fb.doc(db, 'accessRequests', norm(email))); },
 
     async saveCustomer(id, patch, isNew) {
       const ref = fb.doc(db, 'customers', id), d = Object.assign(clean(patch), { updatedAt: fb.serverTimestamp(), updatedBy: user.email });
@@ -84,7 +98,7 @@
       const b = fb.writeBatch(db), email = norm(member.email);
       b.set(fb.doc(db, 'staff', member.key), { name: member.name, email, role: member.role, active: member.active !== false });
       if (oldEmail && norm(oldEmail) !== email) b.delete(fb.doc(db, 'acl', norm(oldEmail)));
-      if (email && member.active !== false) b.set(fb.doc(db, 'acl', email), { key: member.key, role: member.role });
+      if (email && member.active !== false) { b.set(fb.doc(db, 'acl', email), { key: member.key, role: member.role }); b.delete(fb.doc(db, 'accessRequests', email)); } // cap quyen = xoa yeu cau dang cho (neu co)
       else if (email) b.delete(fb.doc(db, 'acl', email));
       await b.commit();
     },

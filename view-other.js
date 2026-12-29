@@ -84,6 +84,40 @@
     snooze: async (el) => { try { await S.store.saveCustomer(el.dataset.id, { snoozeUntil: u.addDays(S.today, S.settings.snoozeDays) }); A.toast('Đã tạm hoãn cảnh báo'); } catch (e) { A.toast(e.code || e.message, true); } }
   });
 
+  // ================= Yeu cau cap quyen =================
+  const fmtT = (t) => (t ? new Date(t).toLocaleString('vi-VN') : '');
+  function requestsPanel() {
+    const list = (S.requests || []).slice().sort((a, b) => (a.status === 'denied') - (b.status === 'denied') || (a.requestedAt || 0) - (b.requestedAt || 0)), n = list.filter((r) => r.status !== 'denied').length;
+    const head = '<h3>Yêu cầu cấp quyền' + (n ? ' <span class="n" style="background:#dc2626;color:#fff;border-radius:10px;font-size:11.5px;padding:1px 8px">' + n + ' chờ duyệt</span>' : '') + '</h3>';
+    if (!list.length) return '<div class="panel">' + head + '<p class="muted small" style="margin:0">Chưa có yêu cầu nào. Người chưa được cấp quyền khi đăng nhập Google sẽ thấy nút "Gửi yêu cầu cấp quyền"; yêu cầu hiện ở đây để duyệt hoặc từ chối.</p></div>';
+    const row = (r) => '<tr><td><b>' + esc(r.name) + '</b></td><td>' + esc(r.email) + '</td><td class="small">' + esc(r.message || '—') + '</td><td class="small nowrap">' + esc(fmtT(r.requestedAt)) + '</td><td class="nowrap">' + (r.status === 'denied' ? '<span class="d-na">Đã từ chối</span>' : '<span class="d-warn">Chờ duyệt</span>') +
+      '</td><td class="nowrap"><button class="btn small primary" data-act="reqApprove" data-e="' + esc(r.email) + '">Duyệt…</button> ' + (r.status === 'denied' ? '' : '<button class="btn small" data-act="reqDeny" data-e="' + esc(r.email) + '">Từ chối</button> ') + '<button class="btn small ghost" data-act="reqDelete" data-e="' + esc(r.email) + '" title="Xóa yêu cầu (người này gửi lại được)">Xóa</button></td></tr>';
+    return '<div class="panel">' + head + '<div class="tw"><table class="t"><thead><tr><th>Tên Google</th><th>Email</th><th>Lời nhắn</th><th>Gửi lúc</th><th>Trạng thái</th><th></th></tr></thead><tbody>' + list.map(row).join('') + '</tbody></table></div></div>';
+  }
+  function approveModal(r) {
+    const free = S.staff.filter((x) => !x.email && x.active !== false), nm = String(r.name || '').toLowerCase();
+    const pre = (free.find((x) => x.name && nm.includes(String(x.name).toLowerCase())) || {}).key || '';
+    const root = A.modal('Cấp quyền cho ' + r.email,
+      '<p style="margin-top:0"><b>' + esc(r.name) + '</b> · ' + esc(r.email) + (r.message ? '<br><span class="muted small">Lời nhắn: ' + esc(r.message) + '</span>' : '') + '</p>' +
+      '<div class="kv"><span class="k">Gắn với nhân sự</span><select id="a-staff"><option value="">＋ Tạo nhân sự mới</option>' + free.map((x) => '<option value="' + esc(x.key) + '"' + (x.key === pre ? ' selected' : '') + '>' + esc(x.name) + ' (' + esc(x.key) + ')</option>').join('') + '</select>' +
+      '<span class="k">Tên hiển thị</span><input type="text" id="a-name" value="' + esc(r.name) + '">' +
+      '<span class="k">Vai trò</span><select id="a-role"><option value="sale">Sale (sửa khách mình care)</option><option value="viewer">Chỉ xem</option><option value="admin">Admin (toàn quyền)</option></select></div>' +
+      '<p class="muted small" style="margin-bottom:0">Gắn với nhân sự có sẵn (vd My, Nhung) để người này thấy đúng khách mình care. Chọn "Tạo nhân sự mới" cho người mới.</p>',
+    [{ label: 'Hủy' }, { label: 'Cấp quyền', cls: 'primary', fn: async (m) => {
+      const k = $('#a-staff', m).value, role = $('#a-role', m).value; let key, name;
+      if (k) { key = k; name = S.staff.find((x) => x.key === k).name; }
+      else { name = $('#a-name', m).value.trim(); if (!name) { A.toast('Nhập tên.', true); return false; } key = M.newId(name, new Set(S.staff.map((x) => x.key))); }
+      await S.store.saveStaff({ key, name, email: r.email, role, active: true }, '');
+      A.toast('Đã cấp quyền cho ' + r.email);
+    } }]);
+    const sel = $('#a-staff', root), nameEl = $('#a-name', root), sync = () => { nameEl.disabled = !!sel.value; }; sel.onchange = sync; sync();
+  }
+  Object.assign(A.act, {
+    reqApprove: (el) => { const r = (S.requests || []).find((x) => x.email === el.dataset.e); if (r) approveModal(r); },
+    reqDeny: (el) => A.confirm('Từ chối yêu cầu', 'Từ chối cấp quyền cho <b>' + esc(el.dataset.e) + '</b>? Người này sẽ thấy "Yêu cầu đã bị từ chối".', 'Từ chối', async () => { await S.store.denyRequest(el.dataset.e); A.toast('Đã từ chối'); }),
+    reqDelete: (el) => A.confirm('Xóa yêu cầu', 'Xóa yêu cầu của <b>' + esc(el.dataset.e) + '</b>? Người này có thể gửi yêu cầu mới.', 'Xóa', async () => { await S.store.deleteRequest(el.dataset.e); A.toast('Đã xóa yêu cầu'); }, 'primary')
+  });
+
   // ================= Nhan su & KPI =================
   A.views.staff = {
     render() {
@@ -92,10 +126,11 @@
       let h = '<h2 class="vt">Nhân sự & KPI</h2><div class="panel"><h3>Hiệu quả care ' + sel + '</h3>' + kpiTable(S.kpiDays) +
         '<p class="muted small" style="margin-bottom:0">"Khách đã chạm" = số khách khác nhau được ghi tương tác trong kỳ; phần trăm tính trên số khách đang care. "Chốt lô" = số tương tác ghi kết quả "Chốt lô".</p></div>';
       if (admin) {
+        h += requestsPanel();
         h += '<div class="panel"><h3>Danh sách nhân sự <button class="btn small primary" style="margin-left:10px" data-act="staffAdd">＋ Thêm nhân sự</button></h3><div class="tw"><table class="t"><thead><tr><th>Tên</th><th>Mã</th><th>Email Google</th><th>Vai trò</th><th>Trạng thái</th><th>Khách đang care</th><th></th></tr></thead><tbody>' +
           S.staff.map((s) => '<tr><td><b>' + esc(s.name) + '</b></td><td class="muted small">' + esc(s.key) + '</td><td>' + (s.email ? esc(s.email) : '<span class="d-warn">chưa có email — chưa đăng nhập được</span>') + '</td><td>' + ({ admin: 'Admin', sale: 'Sale', viewer: 'Chỉ xem' }[s.role] || s.role) + '</td><td>' + (s.active === false ? '<span class="d-na">Đã nghỉ</span>' : 'Đang làm') + '</td><td>' + ((S.load[s.key] || {}).n || 0) + '</td><td><button class="btn small" data-act="staffEdit" data-k="' + esc(s.key) + '">Sửa</button></td></tr>').join('') +
           (S.staff.length ? '' : '<tr><td colspan="7" class="empty">Chưa có nhân sự. Thêm nhân sự để gán người care.</td></tr>') + '</tbody></table></div>' +
-          '<p class="muted small" style="margin-bottom:0">Sale đăng nhập bằng đúng email Google đã khai ở đây. Khi một người nghỉ việc, chọn "Đã nghỉ" rồi chuyển khách của họ cho người khác (lọc theo người care → chọn tất cả → Gán).</p></div>';
+          '<p class="muted small" style="margin-bottom:0">Sale đăng nhập bằng đúng email Google đã khai ở đây; người chưa có trong danh sách sẽ tự gửi yêu cầu, hiện ở bảng "Yêu cầu cấp quyền" phía trên để anh duyệt. Khi một người nghỉ việc, chọn "Đã nghỉ" rồi chuyển khách của họ cho người khác (lọc theo người care → chọn tất cả → Gán).</p></div>';
       }
       return h;
     }

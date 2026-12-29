@@ -9,7 +9,9 @@ Web quản trị khách hàng: thông tin liên hệ, luồng hàng (điểm đ�
 | **Admin** | tất cả | tất cả: gán/chuyển người care, nhập dữ liệu, nhân sự, ngưỡng cảnh báo |
 | **Sale** | tất cả khách | chỉ khách **mình đang care**: thông tin liên hệ, ghi tương tác, hẹn follow-up. Thêm khách mới (tự gán cho mình) |
 | **Chỉ xem** | tất cả | không |
-| Email lạ | không xem được gì | — |
+| Email lạ | không xem được gì | chỉ gửi được **yêu cầu cấp quyền** của chính mình |
+
+**Cấp quyền:** admin vào *Nhân sự & KPI* → sửa nhân sự → điền email Google + vai trò. Hoặc người chưa có quyền đăng nhập Google → bấm *Gửi yêu cầu cấp quyền* (kèm lời nhắn) → yêu cầu hiện ở bảng *Yêu cầu cấp quyền* (menu Nhân sự & KPI có huy hiệu số yêu cầu chờ) → admin bấm *Duyệt…* (gắn với nhân sự có sẵn hoặc tạo mới, chọn vai trò) hoặc *Từ chối*. Duyệt xong người đó tự vào được, không cần đăng nhập lại. Yêu cầu lưu ở `accessRequests/{email}` (xem `firestore.rules`).
 
 Nhật ký tương tác và lịch sử chuyển người care **không ai sửa/xóa được** (chặn bằng `firestore.rules`).
 
@@ -52,6 +54,8 @@ node tools/add_stats.js CRM_SEED.json data/booking_plan_export.csv   # thêm s�
 ```bash
 node tests/test_model.js CRM_SEED.json         # cảnh báo, lọc, KPI, nhập seed (34 kiểm tra)
 npm i jsdom && JSDOM_PATH=jsdom node tests/smoke_ui.js preview.html   # bấm qua các màn hình, báo lỗi JS
+node tests/test_requests.js preview.html       # admin duyệt / từ chối yêu cầu cấp quyền
+node tests/test_denied_flow.js                 # màn hình chưa có quyền → gửi yêu cầu → được duyệt tự vào
 python3 tools/build_preview.py CRM_SEED.json preview.html             # bản xem thử 1 file (dữ liệu trong bộ nhớ)
 ```
 
