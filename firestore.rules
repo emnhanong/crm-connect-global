@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- vai tro ----------
+    // Dang nhap Google + email da xac thuc
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function me() { return request.auth.token.email.lower(); }
+
+    // acl/{email} do admin quan ly: { key: ma nhan su, role: 'admin' | 'sale' | 'viewer' }
+    function hasAcl() { return signedIn() && exists(/databases/$(database)/documents/acl/$(me())); }
+    function acl() { return get(/databases/$(database)/documents/acl/$(me())).data; }
+
+    // Admin goc: thay ADMIN_EMAIL bang email Google cua admin (chu thuong). Admin khac duoc them qua acl (role = admin).
+    function isAdmin() { return signedIn() && (me() == 'ADMIN_EMAIL' || (hasAcl() && acl().role == 'admin')); }
+    function isSale() { return hasAcl() && acl().role == 'sale'; }
+    function isMember() { return isAdmin() || hasAcl(); }
+    function myKey() { return acl().key; }
+
+    // Cac truong sale duoc sua tren khach CUA MINH. KHONG gom: owner, ownerSince, ownerNote, name, grade, stats, snoozeUntil, aliases...
+    function saleFields() {
+      return ['pic', 'phone', 'email', 'otherContact', 'region', 'dests', 'lines', 'status', 'tags', 'note',
+              'lastContactAt', 'lastContactBy', 'lastContactChannel', 'lastOutcome', 'touchN', 'nextFollowupAt', 'updatedAt', 'updatedBy'];
+    }
+
+    // ---------- khach hang ----------
+    match /customers/{id} {
+      allow read: if isMember();
+      // Admin tao/sua/xoa tu do. Sale chi tao khach gan cho chinh minh, va chi sua cac truong lien he/tuong tac cua khach minh care.
+      allow create: if isAdmin() || (isSale() && request.resource.data.owner == myKey());
+      allow update: if isAdmin() || (isSale() && resource.data.owner == myKey()
+                       && request.resource.data.diff(resource.data).affectedKeys().hasOnly(saleFields()));
+      allow delete: if isAdmin();
+    }
+
+    // ---------- nhat ky tuong tac: bat bien (khong ai sua/xoa duoc) ----------
+    match /interactions/{iid} {
+      allow read: if isMember();
+      allow create: if signedIn()
+        && (isAdmin() || (isSale()
+              && request.resource.data.by == myKey()
+              && get(/databases/$(database)/documents/customers/$(request.resource.data.customerId)).data.owner == myKey()))
+        && request.resource.data.keys().hasOnly(['customerId', 'customerName', 'at', 'by', 'channel', 'outcome', 'note', 'nextFollowup', 'byEmail', 'createdAt'])
+        && request.resource.data.byEmail == me()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.at is string && request.resource.data.at.size() == 10
+        && request.resource.data.note is string && request.resource.data.note.size() > 2 && request.resource.data.note.size() < 3000;
+      allow update, delete: if false;
+    }
+
+    // ---------- lich su chuyen nguoi care: chi admin tao, bat bien ----------
+    match /transfers/{tid} {
+      allow read: if isMember();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['customerId', 'customerName', 'from', 'to', 'at', 'by', 'reason', 'byEmail', 'createdAt'])
+        && request.resource.data.byEmail == me()
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ---------- nhan su + phan quyen + cai dat: chi admin ghi ----------
+    match /staff/{key} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+    match /acl/{email} {
+      allow read: if signedIn() && (me() == email || isAdmin());
+      allow write: if isAdmin();
+    }
+    match /settings/{doc} {
+      allow read: if isMember();
+      allow write: if isAdmin();
+    }
+
+    // Moi duong dan khac: tu choi (mac dinh).
+  }
+}

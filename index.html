@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>CRM Khách hàng — Connect Global</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<section id="screen-loading" class="screen center"><div class="card"><div class="spinner"></div><p id="loading-text">Đang tải…</p></div></section>
+
+<section id="screen-login" class="screen center" hidden>
+  <div class="card login">
+    <div class="logo">🤝</div>
+    <h1>CRM Khách hàng</h1>
+    <p class="sub">CONNECT GLOBAL COMPANY LIMITED</p>
+    <p>Đăng nhập bằng tài khoản Google đã được admin cấp quyền.</p>
+    <button id="btn-google" class="btn google"><span class="gmark">G</span><span>Đăng nhập bằng Google</span></button>
+    <p id="login-err" class="err"></p>
+  </div>
+</section>
+
+<section id="screen-denied" class="screen center" hidden>
+  <div class="card">
+    <div class="logo">🔒</div>
+    <h2>Tài khoản chưa được cấp quyền</h2>
+    <p>Email <b id="denied-email"></b> chưa có trong danh sách nhân sự.<br>Vui lòng liên hệ admin để được thêm.</p>
+    <button id="btn-logout2" class="btn">Đăng xuất</button>
+  </div>
+</section>
+
+<section id="screen-setup" class="screen center" hidden>
+  <div class="card wide">
+    <div class="logo">⚙️</div>
+    <h2>Chưa cấu hình Firebase</h2>
+    <p>Mở file <code>firebase-config.js</code>, điền thông tin dự án Firebase (xem <code>README.md</code>) rồi tải lại trang.</p>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand"><span class="ico">🤝</span><span class="t">CRM Khách hàng</span><span class="co">Connect Global</span></div>
+    <nav id="nav" class="nav"></nav>
+    <div class="grow"></div>
+    <div class="who"><span id="who-name"></span><span id="who-role" class="badge"></span><button id="btn-logout" class="btn small ghost">Đăng xuất</button></div>
+  </header>
+  <main id="host" class="host"></main>
+</div>
+
+<div id="drawer-root"></div>
+<div id="modal-root"></div>
+<div id="toasts"></div>
+
+<script src="firebase-config.js"></script>
+<script src="util.js"></script>
+<script src="bpstats.js"></script>
+<script src="model.js"></script>
+<script src="store-firebase.js"></script>
+<script src="app.js"></script>
+<script src="view-customers.js"></script>
+<script src="view-other.js"></script>
+<script src="boot.js"></script>
+</body>
+</html>
